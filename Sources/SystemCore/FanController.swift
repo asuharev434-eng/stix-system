@@ -63,7 +63,9 @@ public final class FanController {
         do {
             for (id, rpm) in targets { try hardware.setManual(id: id, rpm: rpm) }
             manualIDs.formUnion(selected.map(\.id))
-            guard !FanPolicy.overheated(hardware.snapshot(), thermalState: thermal()) else { throw HardwareError.invalid("Mac нагрет — ручной режим отменён") }
+            if let reason = FanPolicy.blockReason(hardware.snapshot(), thermalState: thermal()) {
+                throw HardwareError.invalid(reason)
+            }
             deadline = clock() + FanPolicy.leaseDuration
         } catch {
             do { try restore() }
@@ -90,7 +92,7 @@ public final class FanController {
     }
     public func renew(owner client: String) throws {
         guard active, owner == client else { throw HardwareError.invalid("Ручная сессия завершена") }
-        if FanPolicy.expired(deadline: deadline, now: clock()) || FanPolicy.overheated(hardware.snapshot(), thermalState: thermal()) {
+        if FanPolicy.expired(deadline: deadline, now: clock()) || FanPolicy.blockReason(hardware.snapshot(), thermalState: thermal()) != nil {
             try restore()
             throw HardwareError.invalid("Управление возвращено macOS")
         }
@@ -108,6 +110,6 @@ public final class FanController {
         if owner == client { try restore() }
     }
     public func tick() throws {
-        if active && (FanPolicy.expired(deadline: deadline, now: clock()) || FanPolicy.overheated(hardware.snapshot(), thermalState: thermal())) { try restore() }
+        if active && (FanPolicy.expired(deadline: deadline, now: clock()) || FanPolicy.blockReason(hardware.snapshot(), thermalState: thermal()) != nil) { try restore() }
     }
 }

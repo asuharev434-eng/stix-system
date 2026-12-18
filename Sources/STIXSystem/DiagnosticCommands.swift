@@ -52,7 +52,24 @@ import SystemCore
                         let client = FanClient()
                         let error: String? = await withCheckedContinuation { continuation in client.automatic { continuation.resume(returning: $0) } }
                         client.disconnect()
-                        if let error { throw HardwareError.invalid("Cannot safely unregister: \(error)") }
+                        if let error {
+                            // A registered helper can outlive an app upgrade, leaving
+                            // its exact code-hash XPC pin unable to accept this build.
+                            // Only proceed if independent SMC read-back confirms Auto.
+                            let smc = SMC()
+                            let count = smc.read("FNum").flatMap { value -> Int? in
+                                guard value.isFinite, value.rounded() == value,
+                                      (1...10).contains(value) else { return nil }
+                                return Int(value)
+                            }
+                            let journal = FileManager.default.fileExists(atPath: "/var/run/ru.stix.system.fans.active")
+                            guard FanPolicy.confirmedAutomaticForServiceRemoval(smc.snapshot(),
+                                    reportedFanCount: count, ftst: smc.read("Ftst"),
+                                    recoveryJournalExists: journal) else {
+                                throw HardwareError.invalid("Cannot safely unregister: \(error); SMC Auto is not confirmed")
+                            }
+                            fputs("Helper communication failed; SMC confirms every fan in Auto with no active recovery journal.\n", stderr)
+                        }
                     }
                     try await service.unregister(); print("Unregistered"); exit(0)
                 }
