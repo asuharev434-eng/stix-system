@@ -76,8 +76,7 @@ import SystemCore
     func evaluate(_ snapshot: SystemSnapshot, hardware: ThermalReading) {
         guard enabled, allowed else { policy = AlertPolicy(); return }
         var active: Set<HealthAlert> = []
-        let hot = hardware.temperatures.filter { $0.id == "cpu" || $0.id == "gpu" }.compactMap(\.celsius).max() ?? 0
-        if snapshot.thermalState >= 2 || hot >= 95 { active.insert(.heat) }
+        if FanPolicy.overheated(hardware, thermalState: snapshot.thermalState) { active.insert(.heat) }
         if (snapshot.memory?.pressure ?? 0) >= 4 { active.insert(.memory) }
         if let disk = snapshot.disk, disk.free < max(5 * 1024 * 1024 * 1024, disk.total / 50) { active.insert(.disk) }
         let now = ProcessInfo.processInfo.systemUptime

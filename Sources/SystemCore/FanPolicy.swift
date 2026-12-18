@@ -3,14 +3,34 @@ import Foundation
 public enum FanPolicy {
     // Application protection threshold, not an Apple hardware specification.
     public static let overheatCelsius: Double = 95
+    public static func confirmedAutomaticForServiceRemoval(_ reading: ThermalReading,
+                                                            reportedFanCount: Int?, ftst: Double?,
+                                                            recoveryJournalExists: Bool) -> Bool {
+        guard !recoveryJournalExists, reading.error == nil,
+              let reportedFanCount, reportedFanCount > 0,
+              reading.fans.count == reportedFanCount,
+              ftst == nil || ftst == 0 else { return false }
+        return reading.fans.enumerated().allSatisfy { index, fan in
+            fan.id == index && fan.manual == false
+        }
+    }
+    public static func missingRequiredTemperatures(_ reading: ThermalReading) -> Bool {
+        guard !reading.temperatures.isEmpty else { return false }
+        return ["cpu", "gpu"].contains { id in
+            reading.temperatures.first(where: { $0.id == id })?.celsius == nil
+        }
+    }
     public static func overheated(_ reading: ThermalReading, thermalState: Int) -> Bool {
         if thermalState >= 2 { return true }
-        let chipTemperatures = reading.temperatures.filter { $0.id == "cpu" || $0.id == "gpu" }.compactMap(\.celsius)
+        let chipTemperatures = reading.temperatures.filter { ["cpu", "gpu", "power"].contains($0.id) }.compactMap(\.celsius)
         return (chipTemperatures + [reading.temperature].compactMap { $0 }).contains { $0.isFinite && $0 >= overheatCelsius }
     }
     public static func blockReason(_ reading: ThermalReading?, thermalState: Int) -> String? {
         if let reading, overheated(reading, thermalState: 0) {
-            return "Ручной режим недоступен: CPU/GPU ≥95 °C. Управление — Авто."
+            return "Ручной режим недоступен: температура компонента ≥95 °C. Управление — Авто."
+        }
+        if let reading, missingRequiredTemperatures(reading) {
+            return "Ручной режим недоступен: датчики CPU/GPU не определены. Управление — Авто."
         }
         if thermalState >= 2 {
             let state = thermalState == 2 ? "serious" : "critical"

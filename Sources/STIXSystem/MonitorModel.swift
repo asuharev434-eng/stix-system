@@ -182,6 +182,7 @@ private actor MetricsWorker {
     var manualBlockReason: String? { FanPolicy.blockReason(hardware, thermalState: snapshot?.thermalState ?? 0) }
     var thermalTitle: String {
         if let hardware, FanPolicy.overheated(hardware, thermalState: 0) { return "Высокая температура" }
+        if let hardware, FanPolicy.missingRequiredTemperatures(hardware) { return "Датчики недоступны" }
         if let temperature = hardware?.temperature, temperature >= 90 { return "Температура повышена" }
         switch snapshot?.thermalState {
         case 0: return "Нагрев в норме"
@@ -193,6 +194,7 @@ private actor MetricsWorker {
     }
     var thermalColor: Color {
         if let hardware, FanPolicy.overheated(hardware, thermalState: snapshot?.thermalState ?? 0) { return .red }
+        if let hardware, FanPolicy.missingRequiredTemperatures(hardware) { return .secondary }
         if let temperature = hardware?.temperature, temperature >= 90 { return .orange }
         switch snapshot?.thermalState { case 0: return .green; case 1: return .orange; case 2, 3: return .red; default: return .secondary }
     }
